@@ -9,9 +9,11 @@
 // rides under the normal exits. Tiny probe round trips keep the run above the 20-coin
 // guardrail when momentum names are scarce.
 //
-// Entry needs a mature curve (age >= 240 slots) whose recent tape shows accelerating net
-// SOL inflow from many distinct buyers with the price pinned near its 120-slot breakout
-// high, and no large single sell in the recent tape (creator-dump guard).
+// Entry: buy the pullback after a confirmed surge — a mature curve (age >= 240 slots)
+// whose tape shows accelerating net SOL inflow from many distinct buyers, price up
+// >= 8% over the window, now pulled back to 90–97% of its window high with buying
+// resuming in the last 12 slots, and no large single sell in the recent tape
+// (creator-dump guard).
 //
 // Deterministic by construction: no clock, no randomness, no network; iteration only over
 // insertion-ordered maps fed by the batch stream.
@@ -60,7 +62,13 @@ const P = {
   minPriceUp: 0.08,
   maxPriceUp: 0.45,
   accel: 1.5,
-  nearHigh: 0.97,
+  // Pullback entry (v6): instead of chasing the surge top, buy the dip after it —
+  // the price must have pulled back to 90–97% of its window high while net inflow
+  // over the window stays strong and buying resumes in the last 12 slots.
+  pullbackLow: 0.9,
+  pullbackHigh: 0.97,
+  resumeWindow: 12,
+  resumeNetSol: 0.2,
   maxTopBuyerShare: 0.45,
   minRealSol: 1,
   maxRealSol: 55,
@@ -72,16 +80,14 @@ const P = {
   dumpGuardWindow: 24,
   dumpGuardSol: 0.5,
   // Sizing (SOL). Small first buy so false starts cost little; pyramid only into
-  // profit. This is the v2 sizing (best dev grade so far, -0.72 SOL): the concentrated
-  // v4 shape failed because a 0.5 SOL buy needs real SOL >= 50 under the 1%-of-reserve
-  // per-order cap, so nearly every buy was rejected and the fills that landed were tops.
+  // profit, up to 0.6 SOL per coin.
   firstBuySol: 0.05,
   addSol: 0.15,
   maxStakeSol: 0.6,
   minBuySol: 0.01,
   buySlipBps: 1500,
-  // Exits. Cut losers at -8%, trail winners at -15% once up 5%, fade out when net flow
-  // turns negative, hard cap of 400 slots unless up 25%.
+  // Exits. Cut losers at -8%, trail winners at -15% once up 5%, fade out when net
+  // flow turns negative, hard cap of 400 slots unless up 25%.
   stopLoss: 0.08,
   trailDrop: 0.15,
   trailArmGain: 0.05,
@@ -91,8 +97,7 @@ const P = {
   maxHoldSlots: 400,
   holdIfUp: 0.25,
   // Pre-graduation harvest: sell 80% at real SOL 30; the trailing stop rides what is
-  // left. (The two-step harvest at 40/60 graded worse, -0.98 vs -0.72, so it is off:
-  // the second step sits above graduation and never fires.)
+  // left. (The second step sits above graduation and never fires.)
   harvestRealSol: 30,
   harvestShare: 0.8,
   harvest2RealSol: 1000,
@@ -180,7 +185,16 @@ function entrySignal(t: Tape, now: number, realSol: number): boolean {
   if (startPrice <= 0) return false;
   const up = last / startPrice - 1;
   if (up < P.minPriceUp || up > P.maxPriceUp) return false;
-  if (last < high * P.nearHigh) return false;
+  // Pullback zone: off the window high, but not dumped; and buying must be
+  // resuming in the last few slots (net flow over the resume window positive).
+  if (last < high * P.pullbackLow || last > high * P.pullbackHigh) return false;
+  let resumeNet = 0;
+  for (let i = t.trades.length - 1; i >= 0; i--) {
+    const tr = t.trades[i]!;
+    if (tr.slot <= now - P.resumeWindow) break;
+    resumeNet += tr.buy ? tr.sol : -tr.sol;
+  }
+  if (resumeNet < P.resumeNetSol) return false;
   if (netNew <= 0 || netNew < P.accel * netOld) return false;
   let top = 0;
   for (const v of byUser.values()) if (v > top) top = v;

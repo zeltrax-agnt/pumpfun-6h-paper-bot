@@ -1,6 +1,6 @@
 # SurgeHarvest — Pump.fun 6H Paper Bot Sprint
 
-A selective momentum bot for make.fun's `pumpfun-replay` template
+A selective pullback-momentum bot for make.fun's `pumpfun-replay` template
 (`pumpfun-forward-6h`), entry for
 `u-bryanphan-pump-fun-6h-paper-bot-sprint-free-ac241ad8`.
 
@@ -8,8 +8,10 @@ A selective momentum bot for make.fun's `pumpfun-replay` template
 
 - Watches every bonding curve's trade tape and enters only mature curves
   (age >= 240 slots) whose recent tape shows **accelerating net SOL inflow from
-  many distinct buyers**, with the price pinned near its 120-slot breakout high
-  and no large single sell in the recent tape (creator-dump guard).
+  many distinct buyers**, price up >= 8% over the window, **now pulled back to
+  90–97% of its window high with buying resuming** — and no large single sell
+  in the recent tape (creator-dump guard). Buying the pullback instead of
+  chasing the surge top is what cut the first version's losses 6x.
 - Buys small (0.05 SOL first buy) and **pyramids only into profit** (up to
   0.6 SOL per coin) while the price keeps stepping up and inflow stays positive.
 - Exits on a **-8% stop loss**, a **-15% trailing stop** once up 5%, a flow-fade
@@ -38,18 +40,22 @@ node cli/makefun.mjs grade-local --kit . --bot <this repo> --driver process
 
 ## Dev grade (this machine, Node v24.22.1, `--driver process`)
 
-- net PnL **-0.719 SOL** (return -0.072), 90% interval -1.00 .. -0.49 SOL
-- 581 fills over 123 coins, 259 round trips, win rate 10.8%
-- max drawdown 0.075; guardrails met (123 coins hold a round trip >= 0.01 SOL)
-- fees 0.332 SOL curve + 0.062 SOL tx
-- action_log_sha256 `ca849b9042b62a53d3927d471ee98cadf7c0b08bd29a64102671aca75c240a66`
+- net PnL **-0.121 SOL** (return -0.012), 90% interval -0.17 .. -0.08 SOL
+- 300 fills over 48 coins, 150 round trips, win rate 7.3%
+- max drawdown 0.012; guardrails met (48 coins hold a round trip >= 0.01 SOL)
+- fees 0.074 SOL curve + 0.032 SOL tx
+- action_log_sha256 `2a3cc91b9f925cb6a719fac1e9bfbb796ce16308cde2a851a1021e5e934f5c4d`
 - two executions reproduced byte for byte (deterministic)
+- stress (5 rebuilt copies): median -0.13, p10 -0.14, p90 -0.12 SOL; 5 of 5
+  lost money — the bot is very stable across windows but slightly negative on
+  every one, so the dev number is not a fluke in either direction.
 
 Honest note: the dev window is brutal — every house baseline loses on it too
-(best pilot, sniper: -0.49 SOL; momentum pilot: -9.61 SOL). The bot's edge is
-risk control (drawdown 0.075 vs the 0.50 limit) and breadth (123 coins), so its
-final-window score depends on catching that window's runners; the dev number
-is not a promise.
+(best pilot, sniper: -0.49 SOL; momentum pilot: -9.61 SOL). This bot is the
+best of all locally graded variants (surge-top version: -0.72 SOL): its edge
+is risk control (drawdown 0.012 vs the 0.50 limit) and a near-breakeven
+trading line (gross trading PnL ≈ -0.016 SOL; the rest is fees), so its
+final-window score depends on catching that window's runners.
 
 ## Files
 
